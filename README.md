@@ -71,3 +71,36 @@ GitHub shows the two-factor authentication requirement banner on **both** `siven
 - `test: empty commit after switching Pages back to branch publishing` and `test: empty commit to redeploy under GitHub Actions source` — empty commits used to trigger the legacy rebuild and the redeploy during the rollback proof.
 
 The site's content is back to the original, and its current stamp matches its current commit.
+
+## Publishing from a build-output branch (the `ref` input)
+
+Some repos publish a build output branch rather than the default branch: `nakshatra-siddhashram` builds on `main` (Vite) and serves `gh-pages`. Pass `ref` to build the content that is actually live:
+
+```yaml
+name: pages
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  pages:
+    uses: sivendra143/pages-build-stamp/.github/workflows/stamp-pages.yml@main
+    with:
+      publish_dir: "."
+      mode: "static"
+      ref: "gh-pages"
+```
+
+`ref` defaults to empty, which means the commit that triggered the run; on a push to the default branch that is the default branch, so callers that do not pass `ref` are unaffected.
+
+Three things this costs and why they are accepted:
+
+- **The schedule is not optional for a build-output branch.** A `push` event only runs the workflow files present in the pushed commit, so a workflow that lives on `main` never runs for a push to `gh-pages`. Putting a copy on `gh-pages` would work until the next build overwrites that branch, which is the failure mode we are avoiding. The hourly schedule on the default branch is the durable way to pick up a new `gh-pages` build. Pushes to the default branch and manual dispatch also deploy.
+- **The stamp is the commit whose content is served, not the workflow run's commit.** The stamp reads the short sha of the checked-out ref (`git rev-parse HEAD`). For a ref-pinned deploy the deployments API reports the run's commit on the default branch, so stamp and deployments API differ on purpose. Stamping the run commit would change the stamp on every scheduled redeploy of identical content, which is exactly the false "the build changed" signal the stamp exists to remove. Verify a ref-pinned site by comparing the served bytes, minus the stamp line, with the ref's file at the stamp commit.
+- **`publish_dir` is relative to the checked-out ref**, so `.` means the root of `gh-pages`, not of the default branch.
