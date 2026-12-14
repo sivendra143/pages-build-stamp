@@ -13,6 +13,11 @@ on:
         required: false
         default: static
         type: string
+      ref:
+        description: Branch or tag to build and publish. Empty means the commit that triggered the run, which on a push to the default branch is that branch.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -30,6 +35,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Stamp every html file with the build
         env:
@@ -37,7 +44,7 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
-          sha="${GITHUB_SHA:0:7}"
+          sha="$(git rev-parse HEAD | cut -c1-7)"
           mode="${MODE:-static}"
           case "$mode" in
             *[!A-Za-z0-9._-]*|'')
