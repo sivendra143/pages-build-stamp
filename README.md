@@ -47,3 +47,26 @@ Switch the Pages source back to "Deploy from a branch" with the same branch and 
 
 - The switch on its own does not rebuild: the site keeps serving the last Actions deployment until the next push (or until a legacy build is started). Push any commit to rebuild from the branch.
 - While the caller workflow is still in the repo, a push in branch mode also runs it; its deploy step can race the legacy build. If a repo stays on branch publishing, remove or disable `.github/workflows/pages.yml` there.
+## Editing these workflow files: the saved token cannot do it
+
+The saved GitHub token for `sivendra143` carries only the `repo` scope. GitHub refuses any create or update under `.github/workflows/` from a token without the `workflow` scope, so:
+
+- Creating or editing `.github/workflows/pages.yml` in a site repo, or this file, needs either the signed-in GitHub web UI (the new-file page accepts `?filename=<path>&value=<url-encoded content>`, then Commit changes -> Commit directly to main) or a token with the `workflow` scope.
+- Everything else works with the existing token: Pages settings (`PUT /repos/{owner}/{repo}/pages`), ordinary file commits, reading runs, logs, deployments and pages builds.
+
+No token was changed for this work. Do not mint a new one just for a workflow edit; use the web UI unless someone decides to add the scope deliberately.
+
+## Account note
+
+GitHub shows the two-factor authentication requirement banner on **both** `sivendra143` and `itprior-innovations`: 2FA has to be enabled on each before 24 January 2027 or account actions get restricted. That is the account owner's to do, not an agent's.
+
+## Test history (deliberate, harmless)
+
+`cnox-scroll-showcase` was the proving ground for this workflow before it went on any other site, so its history carries commits that look odd and are intentional:
+
+- `probe` / `remove probe` — a one-line file added and deleted while checking what the saved token could write.
+- `test: remove every html file to prove the build guard refuses to deploy` — the deliberately broken commit; its run failed at the no-html guard and the live site kept serving the previous deployment.
+- `test: restore index.html` — restored the file byte-for-byte.
+- `test: empty commit after switching Pages back to branch publishing` and `test: empty commit to redeploy under GitHub Actions source` — empty commits used to trigger the legacy rebuild and the redeploy during the rollback proof.
+
+The site's content is back to the original, and its current stamp matches its current commit.
