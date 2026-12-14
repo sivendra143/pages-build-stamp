@@ -113,3 +113,22 @@ Two cases, and mixing them up makes a correct site look broken:
 - **Ref-pinned sites** (`ref` passed, currently only `nakshatra-siddhashram` with `ref: gh-pages`): verify against the ref, not the deployments API. The stamp must equal the head of that ref, and the served page minus the stamp line must be byte-identical to the ref's file at that commit. The deployments API will report the workflow run's commit on the default branch instead, so it will disagree every time. That is expected: on a ref-pinned site the API names a commit whose content was never served.
 
 `nakshatra-siddhashram` is a public repository, so Actions minutes are free and its hourly schedule costs nothing. If a ref-pinned site is ever private, drop its schedule to daily rather than spending a shared free allowance on 720 runs a month.
+
+## Reading a stamp: two accepted shapes
+
+A sweep must accept both, because one site writes its own stamp at build time:
+
+- **Shared workflow shape:** `<meta name="build" content="<short sha> mode: <mode>">`, for example `7fa5f45 mode: static`. The sha is the commit whose content is served.
+- **Build-written shape:** `<meta name="build" content="<short sha>">`, a bare sha with no mode, for example `dda0e272` on `people-of-vizag`. That site is a Next static export whose own build writes the tag; its `build-id.txt` carries the same sha and `build-time.txt` the build time. The sha is the source commit the published build came from, not the `gh-pages` commit that holds the output.
+
+Rule to apply:
+
+1. Fetch the page as served, cache-busted, with no JavaScript: `GET <page>?cb=<random>`.
+2. Extract the first tag matching `<meta name="build" content="...">` (name and content either quote style, any case).
+3. Accept the content as a stamp if it is `^[0-9a-f]{7,40}$` (bare sha) or `^[0-9a-f]{7,40} mode: [A-Za-z0-9._-]+$` (sha plus mode). A bare sha counts: mode is optional metadata, the sha is the stamp.
+4. Anything else, including a missing tag, an empty value or a non-hex value, is unstamped.
+
+Two consequences worth knowing:
+
+- Two shapes means a sweep comparing stamps across sites must compare the sha field only, not the whole content string, or `people-of-vizag` will look different from everything else forever.
+- On a build-written site the sha names the source commit, so it changes when the source changes, not when `gh-pages` is rewritten. That is still the signal that matters: a new source commit means a new build.
