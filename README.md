@@ -104,3 +104,12 @@ Three things this costs and why they are accepted:
 - **The schedule is not optional for a build-output branch.** A `push` event only runs the workflow files present in the pushed commit, so a workflow that lives on `main` never runs for a push to `gh-pages`. Putting a copy on `gh-pages` would work until the next build overwrites that branch, which is the failure mode we are avoiding. The hourly schedule on the default branch is the durable way to pick up a new `gh-pages` build. Pushes to the default branch and manual dispatch also deploy.
 - **The stamp is the commit whose content is served, not the workflow run's commit.** The stamp reads the short sha of the checked-out ref (`git rev-parse HEAD`). For a ref-pinned deploy the deployments API reports the run's commit on the default branch, so stamp and deployments API differ on purpose. Stamping the run commit would change the stamp on every scheduled redeploy of identical content, which is exactly the false "the build changed" signal the stamp exists to remove. Verify a ref-pinned site by comparing the served bytes, minus the stamp line, with the ref's file at the stamp commit.
 - **`publish_dir` is relative to the checked-out ref**, so `.` means the root of `gh-pages`, not of the default branch.
+
+## How to verify a stamped site
+
+Two cases, and mixing them up makes a correct site look broken:
+
+- **Default-branch sites** (no `ref` passed, the 21 in the itprior-innovations account and the 11 under sivendra143): the stamp equals the short sha of the deployments API's newest `github-pages` deployment, and the served page minus the stamp line is byte-identical to the branch file at that commit. Both checks apply.
+- **Ref-pinned sites** (`ref` passed, currently only `nakshatra-siddhashram` with `ref: gh-pages`): verify against the ref, not the deployments API. The stamp must equal the head of that ref, and the served page minus the stamp line must be byte-identical to the ref's file at that commit. The deployments API will report the workflow run's commit on the default branch instead, so it will disagree every time. That is expected: on a ref-pinned site the API names a commit whose content was never served.
+
+`nakshatra-siddhashram` is a public repository, so Actions minutes are free and its hourly schedule costs nothing. If a ref-pinned site is ever private, drop its schedule to daily rather than spending a shared free allowance on 720 runs a month.
