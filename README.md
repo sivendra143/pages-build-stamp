@@ -47,6 +47,7 @@ Switch the Pages source back to "Deploy from a branch" with the same branch and 
 
 - The switch on its own does not rebuild: the site keeps serving the last Actions deployment until the next push (or until a legacy build is started). Push any commit to rebuild from the branch.
 - While the caller workflow is still in the repo, a push in branch mode also runs it; its deploy step can race the legacy build. If a repo stays on branch publishing, remove or disable `.github/workflows/pages.yml` there.
+
 ## Editing these workflow files: the saved token cannot do it
 
 The saved GitHub token for `sivendra143` carries only the `repo` scope. GitHub refuses any create or update under `.github/workflows/` from a token without the `workflow` scope, so:
