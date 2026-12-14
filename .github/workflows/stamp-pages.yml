@@ -1,0 +1,113 @@
+name: stamp and deploy pages
+
+on:
+  workflow_call:
+    inputs:
+      publish_dir:
+        description: Repo-relative folder to publish.
+        required: false
+        default: .
+        type: string
+      mode:
+        description: Short mode label recorded in the build stamp.
+        required: false
+        default: static
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Stamp every html file with the build
+        env:
+          PUBLISH_DIR: ${{ inputs.publish_dir }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          sha="${GITHUB_SHA:0:7}"
+          mode="${MODE:-static}"
+          case "$mode" in
+            *[!A-Za-z0-9._-]*|'')
+              echo "::error::mode '$mode' may only contain letters, digits, dot, underscore, hyphen"
+              exit 1
+              ;;
+          esac
+          dir="${PUBLISH_DIR:-.}"
+          if [ ! -d "$dir" ]; then
+            echo "::error::publish_dir '$dir' does not exist"
+            exit 1
+          fi
+          tag="<meta name=\"build\" content=\"$sha mode: $mode\">"
+
+          mapfile -t files < <(find "$dir" -type f -name '*.html' -print | sort)
+          count=${#files[@]}
+          echo "html files found: $count"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::no .html files under '$dir' - refusing to publish an unstamped site"
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP"
+          cat > "$RUNNER_TEMP/stamp.py" <<'PY'
+          import re, sys
+          tag = sys.argv[1]
+          for path in sys.argv[2:]:
+              with open(path, 'rb') as fh:
+                  text = fh.read().decode('utf-8', 'surrogateescape')
+              text = re.sub(r'<meta\s+name="build"[^>]*>[ \t]*\r?\n?', '', text, flags=re.I)
+              m = re.search(r'<head[^>]*>', text, flags=re.I)
+              if m:
+                  out = text[:m.end()] + '\n  ' + tag + text[m.end():]
+              else:
+                  m = re.search(r'</head\s*>', text, flags=re.I)
+                  if m:
+                      out = text[:m.start()] + '  ' + tag + '\n' + text[m.start():]
+                  else:
+                      out = tag + '\n' + text
+              with open(path, 'wb') as fh:
+                  fh.write(out.encode('utf-8', 'surrogateescape'))
+          PY
+          python3 "$RUNNER_TEMP/stamp.py" "$tag" "${files[@]}"
+
+          missing=0
+          for f in "${files[@]}"; do
+            if ! grep -qF "$tag" "$f"; then
+              echo "::error::stamp missing in $f after the write"
+              missing=$((missing + 1))
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::$missing of $count html files are not stamped - refusing to publish"
+            exit 1
+          fi
+          echo "stamped $count html files with: $tag"
+
+      - name: Upload pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ inputs.publish_dir }}
+
+  deploy:
+    name: deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
